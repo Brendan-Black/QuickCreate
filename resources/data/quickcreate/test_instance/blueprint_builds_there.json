@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "quickcreate:blueprint_builds_there",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 20
+}

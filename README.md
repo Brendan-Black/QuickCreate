@@ -20,6 +20,7 @@ For operators. Players default to whoever runs the command.
 /qc immortal [players]                            Resistance V and the rest, for good (the void and /kill still kill)
 /qc heal [players]                                full health and food
 /qc tree [pos]                                    the monstrous tree: 24 blocks ahead of you, or at pos
+/qc build palace|cherry_house|mansion [pos]       a blueprint: ahead of you, or centred on pos
 ```
 
 For example, `/qc pets cats 100 Alex babies` gives Alex 100 kittens, and `/qc spawn zombie 20` surrounds you
@@ -30,6 +31,20 @@ ground, a dozen branches, and a canopy 60 blocks wide of dark oak, azalea and ch
 shroomlights, with spore blossoms hanging underneath and a hollow at the trunk's foot. It's about 40,000 blocks, placed
 4,000 a tick, so it takes a couple of seconds; wood replaces whatever is in the way, and leaves only fill air. Each tree
 is grown from a new seed, so no two are quite alike.
+
+`/qc build` builds one of the blueprints, levelling its ground first:
+
+- **palace**: 45 x 29, three storeys of white quartz and pink glass under a gold-ribbed pink dome, four towers with
+  pink spires, a three-storey atrium with a fountain and chandelier, a ballroom, dining room, kitchen, library, an
+  aquarium of axolotls, a master suite with a canopy bed, a treasury, mosaic floors of turned glazed terracotta, and
+  gardens with a fountain and cherry trees.
+- **cherry_house**: cherry walls, a spiky roof striped with cherry blossom and spires, a smoking chimney, a library, a
+  pink bed and an aquarium with an axolotl of every colour.
+- **mansion**: quartz and gold, two storeys, a library, a treasure gallery, a pool and a rooftop hot tub.
+
+Each is a function file in the mod's data pack, `data/quickcreate/function/build/`, with relative coordinates, run 25
+commands a tick; so `execute positioned <corner> run function quickcreate:build/palace` works too, all at once.
+`tools/blueprints/` holds the scripts that made them: `pwsh tools/blueprints/export-blueprints.ps1` writes them again.
 
 Counts are 1 to 500 for each player, and at most 1,000 for one command. Every mob is made on its own, never by copying
 others, so a count is exactly that many. Pets are immortal, so a crowd of them can't crush itself.

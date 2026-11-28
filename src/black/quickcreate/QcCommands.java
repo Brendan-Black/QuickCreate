@@ -37,18 +37,19 @@ import net.minecraft.world.phys.Vec3;
  * /qc immortal [players]
  * /qc heal [players]
  * /qc tree [pos]                                  the monstrous tree, ahead of you or at pos
+ * /qc build palace|cherry_house|mansion [pos]     a blueprint, ahead of you or centred on pos
  * </pre>
  *
  * Players default to whoever runs the command.
  */
 final class QcCommands {
-	private static final String MOB = "mob", COUNT = "count", PLAYERS = "players", KIND = "kind", POS = "pos";
+	private static final String MOB = "mob", COUNT = "count", PLAYERS = "players", KIND = "kind", POS = "pos", BLUEPRINT = "blueprint";
 	/** How far ahead of a player /qc tree plants the tree: clear of the trunk and the roots. */
 	static final int TREE_AHEAD = 24;
 
 	/** The commands under /qc, by the word a player types. */
 	enum Subcommand {
-		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE;
+		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE, BUILD;
 
 		String word() {
 			return name().toLowerCase(Locale.ROOT);
@@ -76,7 +77,43 @@ final class QcCommands {
 			.then(Commands.literal(Subcommand.TREE.word())
 				.executes(QcCommands::treeAhead)
 				.then(Commands.argument(POS, BlockPosArgument.blockPos())
-					.executes(c -> tree(c, c.getSource().getLevel(), BlockPosArgument.getLoadedBlockPos(c, POS))))));
+					.executes(c -> tree(c, c.getSource().getLevel(), BlockPosArgument.getLoadedBlockPos(c, POS)))))
+			.then(Commands.literal(Subcommand.BUILD.word()).then(Commands.argument(BLUEPRINT, StringArgumentType.word())
+				.suggests((_, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Blueprint.values()).map(Blueprint::word).toList(), b))
+				.executes(QcCommands::buildAhead)
+				.then(Commands.argument(POS, BlockPosArgument.blockPos())
+					.executes(c -> build(c, c.getSource().getLevel(), BlockPosArgument.getBlockPos(c, POS), blueprint(c)))))));
+	}
+
+	private static Blueprint blueprint(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+		String typed = StringArgumentType.getString(c, BLUEPRINT);
+		return Blueprint.named(typed).orElseThrow(() -> refuse("there's no blueprint called " + typed));
+	}
+
+	/** A blueprint built ahead of whoever runs the command, its middle on the ground there. */
+	private static int buildAhead(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+		Blueprint b = blueprint(c);
+		Plan plan = b.plan();
+		ServerPlayer p = c.getSource().getPlayerOrException();
+		Vec3 look = p.getLookAngle().multiply(1, 0, 1).normalize();
+		ServerLevel level = p.level();
+		BlockPos middle = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+			BlockPos.containing(p.getX() + look.x * plan.ahead(), p.getY(), p.getZ() + look.z * plan.ahead()));
+		return start(c, level, middle.offset(-plan.centreX(), 0, -plan.centreZ()), b, plan);
+	}
+
+	/** A blueprint with its middle at {@code middle}. */
+	private static int build(CommandContext<CommandSourceStack> c, ServerLevel level, BlockPos middle, Blueprint b) {
+		Plan plan = b.plan();
+		return start(c, level, middle.offset(-plan.centreX(), 0, -plan.centreZ()), b, plan);
+	}
+
+	private static int start(CommandContext<CommandSourceStack> c, ServerLevel level, BlockPos corner, Blueprint b, Plan plan) {
+		String name = b.word().replace('_', ' ');
+		PlanRunner.start(name, plan, level, corner, c.getSource());
+		long seconds = Math.round(plan.commands() / (double) PlanRunner.PER_TICK / 20 + 2);
+		c.getSource().sendSuccess(() -> Component.literal("Building the " + name + " at " + corner.toShortString() + ", about " + seconds + " seconds"), true);
+		return 1;
 	}
 
 	/** The monstrous tree on the ground {@link #TREE_AHEAD} blocks in front of whoever runs the command. */

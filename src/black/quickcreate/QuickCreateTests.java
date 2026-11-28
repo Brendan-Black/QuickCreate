@@ -97,6 +97,17 @@ final class QuickCreateTests {
 			});
 		});
 
+		// A blueprint's commands run at the corner it's sent to: a block from a relative setblock lands there, after the wait.
+		setup.gameTest(new ContentName("blueprint_builds_there"), helper -> {
+			ServerLevel level = helper.getLevel();
+			Plan plan = Plan.parse("test", "# ahead 1\n# centre 0 0\n# wait 2\nsetblock ~0 ~1 ~0 minecraft:gold_block\n");
+			PlanRunner.start("test", plan, level, helper.absolutePos(SPOT), level.getServer().createCommandSourceStack().withSuppressedOutput());
+			helper.succeedWhen(() -> {
+				helper.assertValueEqual(0, PlanRunner.running(), "blueprints still building");
+				helper.assertBlockPresent(Blocks.GOLD_BLOCK, SPOT.above());
+			});
+		});
+
 		// Immortal: Resistance V for good, and the rest of the set.
 		setup.gameTest(new ContentName("immortal_buffs"), helper -> {
 			Player player = helper.makeMockPlayer(GameType.SURVIVAL);
