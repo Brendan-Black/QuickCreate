@@ -18,8 +18,12 @@ public final class QuickCreate implements Mod {
 		setup.events().listen(ServerTick.class, e -> {
 			CommandInstall.ensure(e.server());
 			Spawner.tick(e.server());
+			Builder.tick(e.server());
 		});
-		setup.events().listen(ServerStopping.class, _ -> Spawner.clear());
+		setup.events().listen(ServerStopping.class, _ -> {
+			Spawner.clear();
+			Builder.clear();
+		});
 		QuickCreateTests.declare(setup);
 	}
 }

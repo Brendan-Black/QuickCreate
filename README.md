@@ -19,10 +19,17 @@ For operators. Players default to whoever runs the command.
                                                   turn and a random collar; babies stay babies
 /qc immortal [players]                            Resistance V and the rest, for good (the void and /kill still kill)
 /qc heal [players]                                full health and food
+/qc tree [pos]                                    the monstrous tree: 24 blocks ahead of you, or at pos
 ```
 
 For example, `/qc pets cats 100 Alex babies` gives Alex 100 kittens, and `/qc spawn zombie 20` surrounds you
 with twenty zombies.
+
+`/qc tree` grows the monstrous tree: a dark oak trunk 13 blocks across and 45 tall, eight roots arching into the
+ground, a dozen branches, and a canopy 60 blocks wide of dark oak, azalea and cherry leaves, lit from inside by
+shroomlights, with spore blossoms hanging underneath and a hollow at the trunk's foot. It's about 40,000 blocks, placed
+4,000 a tick, so it takes a couple of seconds; wood replaces whatever is in the way, and leaves only fill air. Each tree
+is grown from a new seed, so no two are quite alike.
 
 Counts are 1 to 500 for each player, and at most 1,000 for one command. Every mob is made on its own, never by copying
 others, so a count is exactly that many. Pets are immortal, so a crowd of them can't crush itself.

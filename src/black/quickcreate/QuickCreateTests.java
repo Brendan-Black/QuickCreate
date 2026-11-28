@@ -15,6 +15,7 @@ import net.minecraft.world.entity.animal.feline.Cat;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -78,6 +79,21 @@ final class QuickCreateTests {
 				var dogs = level.getEntitiesOfClass(TamableAnimal.class, owner.getBoundingBox().inflate(32), p -> p.isOwnedBy(owner));
 				helper.assertValueEqual(5, dogs.size(), "dogs from the fountain");
 				helper.assertValueEqual(0, Spawner.running(), "fountains still running");
+			});
+		});
+
+		// The builder places a tree's blocks a slice a tick and then stops. Only the heart of the trunk's foot, so the
+		// test stays inside its own small patch of the test world.
+		setup.gameTest(new ContentName("tree_builds"), helper -> {
+			ServerLevel level = helper.getLevel();
+			BlockPos foot = helper.absolutePos(SPOT);
+			List<Tree.Placement> heart = Tree.grow(7).stream()
+				.filter(p -> p.part() == Tree.Part.WOOD && Math.abs(p.x()) <= 1 && Math.abs(p.z()) <= 1 && p.y() >= 0 && p.y() <= 3)
+				.toList();
+			Builder.start(level, foot, heart);
+			helper.succeedWhen(() -> {
+				helper.assertValueEqual(0, Builder.running(), "builds still running");
+				helper.assertBlockPresent(Blocks.DARK_OAK_WOOD, SPOT.above(2));
 			});
 		});
 

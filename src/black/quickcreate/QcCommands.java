@@ -17,11 +17,15 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The /qc commands, for operators:
@@ -32,16 +36,19 @@ import net.minecraft.world.entity.EntityType;
  * /qc pets cats|dogs [count] [players] [babies]   tamed to each player, immortal, every coat
  * /qc immortal [players]
  * /qc heal [players]
+ * /qc tree [pos]                                  the monstrous tree, ahead of you or at pos
  * </pre>
  *
  * Players default to whoever runs the command.
  */
 final class QcCommands {
-	private static final String MOB = "mob", COUNT = "count", PLAYERS = "players", KIND = "kind";
+	private static final String MOB = "mob", COUNT = "count", PLAYERS = "players", KIND = "kind", POS = "pos";
+	/** How far ahead of a player /qc tree plants the tree: clear of the trunk and the roots. */
+	static final int TREE_AHEAD = 24;
 
 	/** The commands under /qc, by the word a player types. */
 	enum Subcommand {
-		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL;
+		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE;
 
 		String word() {
 			return name().toLowerCase(Locale.ROOT);
@@ -65,7 +72,28 @@ final class QcCommands {
 						.executes(c -> pets(c, count(c), EntityArgument.getPlayers(c, PLAYERS), false))
 						.then(Commands.literal("babies").executes(c -> pets(c, count(c), EntityArgument.getPlayers(c, PLAYERS), true)))))))
 			.then(playersOnly(Subcommand.IMMORTAL, Buffs::immortal, "immortal for good (the void and /kill still kill)"))
-			.then(playersOnly(Subcommand.HEAL, Buffs::heal, "healed and fed")));
+			.then(playersOnly(Subcommand.HEAL, Buffs::heal, "healed and fed"))
+			.then(Commands.literal(Subcommand.TREE.word())
+				.executes(QcCommands::treeAhead)
+				.then(Commands.argument(POS, BlockPosArgument.blockPos())
+					.executes(c -> tree(c, c.getSource().getLevel(), BlockPosArgument.getLoadedBlockPos(c, POS))))));
+	}
+
+	/** The monstrous tree on the ground {@link #TREE_AHEAD} blocks in front of whoever runs the command. */
+	private static int treeAhead(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+		ServerPlayer p = c.getSource().getPlayerOrException();
+		Vec3 look = p.getLookAngle().multiply(1, 0, 1).normalize();
+		BlockPos ahead = BlockPos.containing(p.getX() + look.x * TREE_AHEAD, p.getY(), p.getZ() + look.z * TREE_AHEAD);
+		ServerLevel level = p.level();
+		return tree(c, level, level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ahead));
+	}
+
+	private static int tree(CommandContext<CommandSourceStack> c, ServerLevel level, BlockPos foot) {
+		List<Tree.Placement> placements = Tree.grow(level.getRandom().nextLong());
+		Builder.start(level, foot, placements);
+		c.getSource().sendSuccess(() -> Component.literal("A monstrous tree is growing at " + foot.toShortString() + " (" + placements.size() + " blocks)"),
+			true);
+		return 1;
 	}
 
 	/** What a mob command does with its mob, count and players. */
