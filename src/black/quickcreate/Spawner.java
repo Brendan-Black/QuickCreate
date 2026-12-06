@@ -1,7 +1,5 @@
 package black.quickcreate;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -34,7 +32,7 @@ public final class Spawner {
 		}
 	}
 
-	private static final List<Fountain> fountains = new ArrayList<>();
+	private static final Jobs<Fountain> fountains = new Jobs<>(f -> "the fountain of " + f.total + " over " + f.source.getName().getString(), Log::dropped);
 
 	private Spawner() {}
 
@@ -69,7 +67,7 @@ public final class Spawner {
 
 	/**
 	 * Starts a fountain over {@code source}: one entity a tick, {@code make.apply(n)} for the nth, until {@code total}.
-	 * It follows {@code source} as it moves, and stops early if {@code source} leaves.
+	 * It follows {@code source} as it moves, and stops early if {@code source} leaves, or if making one fails.
 	 */
 	public static void fountain(ServerLevel level, Entity source, IntFunction<Entity> make, int total) {
 		fountains.add(new Fountain(level, source, make, total));
@@ -77,7 +75,7 @@ public final class Spawner {
 
 	/** Runs the fountains: one entity from each, every server tick. */
 	public static void tick(MinecraftServer server) {
-		fountains.removeIf(f -> {
+		fountains.tick(f -> {
 			if (f.source.isRemoved() || f.level.getServer() != server) {
 				return true;
 			}

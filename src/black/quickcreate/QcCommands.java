@@ -38,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
  * /qc heal [players]
  * /qc tree [pos]                                  the monstrous tree, ahead of you or at pos
  * /qc build palace|cherry_house|mansion [pos]     a blueprint, ahead of you or centred on pos
+ * /qc undo                                        takes back the newest of the last 5 trees and builds
  * </pre>
  *
  * Players default to whoever runs the command.
@@ -49,7 +50,7 @@ final class QcCommands {
 
 	/** The commands under /qc, by the word a player types. */
 	enum Subcommand {
-		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE, BUILD;
+		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE, BUILD, UNDO;
 
 		String word() {
 			return name().toLowerCase(Locale.ROOT);
@@ -82,7 +83,8 @@ final class QcCommands {
 				.suggests((_, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Blueprint.values()).map(Blueprint::word).toList(), b))
 				.executes(QcCommands::buildAhead)
 				.then(Commands.argument(POS, BlockPosArgument.blockPos())
-					.executes(c -> build(c, c.getSource().getLevel(), BlockPosArgument.getBlockPos(c, POS), blueprint(c)))))));
+					.executes(c -> build(c, c.getSource().getLevel(), BlockPosArgument.getBlockPos(c, POS), blueprint(c))))))
+			.then(Commands.literal(Subcommand.UNDO.word()).executes(QcCommands::undo)));
 	}
 
 	private static Blueprint blueprint(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
@@ -110,7 +112,9 @@ final class QcCommands {
 
 	private static int start(CommandContext<CommandSourceStack> c, ServerLevel level, BlockPos corner, Blueprint b, Plan plan) {
 		String name = b.word().replace('_', ' ');
-		PlanRunner.start(name, plan, level, corner, c.getSource());
+		Change change = new Change(name, level, corner);
+		PlanRunner.start(name, plan, level, corner, c.getSource(), change);
+		Undo.remember(change);
 		long seconds = Math.round(plan.commands() / (double) PlanRunner.PER_TICK / 20 + 2);
 		c.getSource().sendSuccess(() -> Component.literal("Building the " + name + " at " + corner.toShortString() + ", about " + seconds + " seconds"), true);
 		return 1;
@@ -127,9 +131,24 @@ final class QcCommands {
 
 	private static int tree(CommandContext<CommandSourceStack> c, ServerLevel level, BlockPos foot) {
 		List<Tree.Placement> placements = Tree.grow(level.getRandom().nextLong());
-		Builder.start(level, foot, placements);
+		Change change = new Change("monstrous tree", level, foot);
+		Builder.start(level, foot, placements, change);
+		Undo.remember(change);
 		c.getSource().sendSuccess(() -> Component.literal("A monstrous tree is growing at " + foot.toShortString() + " (" + placements.size() + " blocks)"),
 			true);
+		return 1;
+	}
+
+	/**
+	 * Takes back the newest tree or build QuickCreate remembers, stopping it first if it's still going. Done at once when
+	 * its chunks are loaded and it's small enough; else the player hears when it's done.
+	 */
+	private static int undo(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+		Change change = Undo.takeNewest().orElseThrow(() -> refuse("there's nothing to undo: QuickCreate remembers the last " + Undo.REMEMBERED
+			+ " trees and builds, until the server restarts"));
+		if (Undo.start(change, c.getSource())) {
+			c.getSource().sendSuccess(() -> Component.literal("Undoing " + change.what() + " (" + change.blocks() + " blocks to put back)"), true);
+		}
 		return 1;
 	}
 

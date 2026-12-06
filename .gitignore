@@ -1,5 +1,5 @@
-# Build output
-build/
+# Build output (only the root's: the blueprints live in data/quickcreate/function/build/)
+/build/
 .gradle/
 out/
 *.class

@@ -21,6 +21,7 @@ For operators. Players default to whoever runs the command.
 /qc heal [players]                                full health and food
 /qc tree [pos]                                    the monstrous tree: 24 blocks ahead of you, or at pos
 /qc build palace|cherry_house|mansion [pos]       a blueprint: ahead of you, or centred on pos
+/qc undo                                          takes back the newest tree or build; again for the one before
 ```
 
 For example, `/qc pets cats 100 Alex babies` gives Alex 100 kittens, and `/qc spawn zombie 20` surrounds you
@@ -43,8 +44,26 @@ is grown from a new seed, so no two are quite alike.
 - **mansion**: quartz and gold, two storeys, a library, a treasure gallery, a pool and a rooftop hot tub.
 
 Each is a function file in the mod's data pack, `data/quickcreate/function/build/`, with relative coordinates, run 25
-commands a tick; so `execute positioned <corner> run function quickcreate:build/palace` works too, all at once.
+commands a tick; so `execute positioned <corner> run function quickcreate:build/palace` works too, all at once (but
+can't be undone). A blueprint uses only `fill`, `setblock`, `place feature`, `summon` and `forceload`, the commands
+QuickCreate knows how to undo; the build won't load one that uses anything else.
 `tools/blueprints/` holds the scripts that made them: `pwsh tools/blueprints/export-blueprints.ps1` writes them again.
+
+`/qc undo` takes back the newest tree or build: it puts back every block it replaced, block entities included (a
+chest gets its contents back, a sign its words), and removes the mobs it brought, such as the axolotls; those carry the
+tag `quickcreate_built`. Run it again to take back the one before, up to the last 5 trees and builds on the server,
+whoever made them. A build still going is stopped first. Small ones are undone at once; a palace takes a moment, and
+QuickCreate says "Undid the palace at x, y, z." when it's back. With nothing left to undo it says so. QuickCreate keeps
+them in memory only, so a server restart forgets them.
+Blocks changed since, by players or anything else, are put back too, to what was there before the build.
+
+While a build or an undo runs, QuickCreate force-loads the chunks it's working in, and lets them go when it's done,
+stopped, or the server stops. It notes which chunks are its own in the world's `quickcreate/force-loaded.txt`, so if
+the server dies mid-build it lets them go when it starts again. Chunks you force-loaded yourself with `/forceload` are
+never touched.
+
+Nothing QuickCreate does can crash the server: a fountain, tree, build or undo that fails is stopped, the server's log
+says what and why, and the rest carry on.
 
 Counts are 1 to 500 for each player, and at most 1,000 for one command. Every mob is made on its own, never by copying
 others, so a count is exactly that many. Pets are immortal, so a crowd of them can't crush itself.

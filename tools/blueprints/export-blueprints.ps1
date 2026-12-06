@@ -48,7 +48,7 @@ $cherry = $cherry | ForEach-Object {
      -replace 'minecraft:white_concrete', 'minecraft:stripped_cherry_wood'
 }
 $cherry = @($cherry) + @('place feature minecraft:cherry ~-6 ~0 ~-2', 'place feature minecraft:cherry ~22 ~0 ~12')
-Write-Blueprint 'cherry_house' @('# QuickCreate blueprint: the cherry house. Cherry walls, a spiky blossom roof, a chimney, a library and axolotls.', '# ahead 22', '# centre 7 5') $cherry @(-8, -8, 24, 20)
+Write-Blueprint 'cherry_house' @('# QuickCreate blueprint: the cherry house. Cherry walls, a spiky blossom roof, a chimney, a library and axolotls.', '# ahead 22', '# centre 7 5') $cherry @(-8, -12, 24, 20)
 
 # The mansion: the first one, quartz and gold, with a pool and a rooftop hot tub.
 $mansion = Export 'mansion.ps1' @("'minecraft:chain'", "'minecraft:iron_chain'")

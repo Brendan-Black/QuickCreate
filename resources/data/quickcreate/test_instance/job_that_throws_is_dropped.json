@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "quickcreate:job_that_throws_is_dropped",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 20
+}
