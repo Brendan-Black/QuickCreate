@@ -15,7 +15,6 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
@@ -28,7 +27,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The /qc commands, for operators:
+ * The /qc commands, for operators and a single-player world's owner ({@link Access}):
  *
  * <pre>
  * /qc spawn &lt;mob&gt; [count] [players]               a crowd around each player
@@ -38,19 +37,20 @@ import net.minecraft.world.phys.Vec3;
  * /qc heal [players]
  * /qc tree [pos]                                  the monstrous tree, ahead of you or at pos
  * /qc build palace|cherry_house|mansion [pos]     a blueprint, ahead of you or centred on pos
- * /qc undo                                        takes back the newest of the last 5 trees and builds
+ * /qc village [plains|desert|savanna|snowy|taiga]   a village around you, of the kind that suits the biome by default
+ * /qc undo                                        takes back the newest of the last 5 trees, builds and villages
  * </pre>
  *
  * Players default to whoever runs the command.
  */
 final class QcCommands {
-	private static final String MOB = "mob", COUNT = "count", PLAYERS = "players", KIND = "kind", POS = "pos", BLUEPRINT = "blueprint";
+	private static final String MOB = "mob", COUNT = "count", KIND = "kind", POS = "pos", BABIES = "babies", BLUEPRINT = "blueprint";
 	/** How far ahead of a player /qc tree plants the tree: clear of the trunk and the roots. */
 	static final int TREE_AHEAD = 24;
 
 	/** The commands under /qc, by the word a player types. */
 	enum Subcommand {
-		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE, BUILD, UNDO;
+		SPAWN, FOUNTAIN, PETS, IMMORTAL, HEAL, TREE, BUILD, VILLAGE, UNDO;
 
 		String word() {
 			return name().toLowerCase(Locale.ROOT);
@@ -59,9 +59,9 @@ final class QcCommands {
 
 	private QcCommands() {}
 
-	static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+	static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context, Access access) {
 		dispatcher.register(Commands.literal(CommandInstall.ROOT)
-			.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+			.requires(access::allows)
 			.then(Commands.literal(Subcommand.SPAWN.word()).then(mobCount(context, QcCommands::spawn)))
 			.then(Commands.literal(Subcommand.FOUNTAIN.word()).then(mobCount(context, QcCommands::fountain)))
 			.then(Commands.literal(Subcommand.PETS.word()).then(Commands.argument(KIND, StringArgumentType.word())
@@ -69,10 +69,8 @@ final class QcCommands {
 				.executes(c -> pets(c, 10, self(c), false))
 				.then(Commands.argument(COUNT, IntegerArgumentType.integer(1, Layout.MAX_COUNT))
 					.executes(c -> pets(c, count(c), self(c), false))
-					.then(Commands.literal("babies").executes(c -> pets(c, count(c), self(c), true)))
-					.then(Commands.argument(PLAYERS, EntityArgument.players())
-						.executes(c -> pets(c, count(c), EntityArgument.getPlayers(c, PLAYERS), false))
-						.then(Commands.literal("babies").executes(c -> pets(c, count(c), EntityArgument.getPlayers(c, PLAYERS), true)))))))
+					.then(Commands.literal(BABIES).executes(c -> pets(c, count(c), self(c), true)))
+					.then(playersThenBabies()))))
 			.then(playersOnly(Subcommand.IMMORTAL, Buffs::immortal, "immortal for good (the void and /kill still kill)"))
 			.then(playersOnly(Subcommand.HEAL, Buffs::heal, "healed and fed"))
 			.then(Commands.literal(Subcommand.TREE.word())
@@ -84,6 +82,11 @@ final class QcCommands {
 				.executes(QcCommands::buildAhead)
 				.then(Commands.argument(POS, BlockPosArgument.blockPos())
 					.executes(c -> build(c, c.getSource().getLevel(), BlockPosArgument.getBlockPos(c, POS), blueprint(c))))))
+			.then(Commands.literal(Subcommand.VILLAGE.word())
+				.executes(c -> village(c, VillagePlan.suiting(c.getSource().getLevel(), BlockPos.containing(c.getSource().getPosition()))))
+				.then(Commands.argument(KIND, StringArgumentType.word())
+					.suggests((_, b) -> SharedSuggestionProvider.suggest(VillageKind.words(), b))
+					.executes(c -> village(c, villageKind(c)))))
 			.then(Commands.literal(Subcommand.UNDO.word()).executes(QcCommands::undo)));
 	}
 
@@ -139,17 +142,43 @@ final class QcCommands {
 		return 1;
 	}
 
+	private static VillageKind villageKind(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+		String typed = StringArgumentType.getString(c, KIND);
+		return VillageKind.named(typed).orElseThrow(() -> refuse("villages are " + String.join(", ", VillageKind.words()) + ", not " + typed));
+	}
+
+	/** A village around where the command is run, on the land as it is; refused, saying why, if there's no room for one. */
+	private static int village(CommandContext<CommandSourceStack> c, VillageKind kind) throws CommandSyntaxException {
+		ServerLevel level = c.getSource().getLevel();
+		BlockPos middle = BlockPos.containing(c.getSource().getPosition());
+		try {
+			Villages.Begun village = Villages.begin(level, middle, kind, c.getSource());
+			Undo.remember(village.change());
+			c.getSource().sendSuccess(() -> Component.literal("Building " + village.change().what() + ", with " + village.plan().holds()), true);
+		} catch (VillagePlan.NoRoom e) {
+			throw refuse(e.why());
+		}
+		return 1;
+	}
+
 	/**
 	 * Takes back the newest tree or build QuickCreate remembers, stopping it first if it's still going. Done at once when
 	 * its chunks are loaded and it's small enough; else the player hears when it's done.
 	 */
 	private static int undo(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
 		Change change = Undo.takeNewest().orElseThrow(() -> refuse("there's nothing to undo: QuickCreate remembers the last " + Undo.REMEMBERED
-			+ " trees and builds, until the server restarts"));
+			+ " trees, builds and villages, until the server restarts"));
 		if (Undo.start(change, c.getSource())) {
 			c.getSource().sendSuccess(() -> Component.literal("Undoing " + change.what() + " (" + change.blocks() + " blocks to put back)"), true);
 		}
 		return 1;
+	}
+
+	/** Whose the pets are, and "babies" after them. */
+	private static PlayersArgument playersThenBabies() {
+		PlayersArgument players = new PlayersArgument(c -> pets(c, count(c), PlayersArgument.of(c), false));
+		players.addChild(Commands.literal(BABIES).executes(c -> pets(c, count(c), PlayersArgument.of(c), true)).build());
+		return players;
 	}
 
 	/** What a mob command does with its mob, count and players. */
@@ -163,15 +192,14 @@ final class QcCommands {
 			.executes(c -> action.run(c, mob(c), 1, self(c)))
 			.then(Commands.argument(COUNT, IntegerArgumentType.integer(1, Layout.MAX_COUNT))
 				.executes(c -> action.run(c, mob(c), count(c), self(c)))
-				.then(Commands.argument(PLAYERS, EntityArgument.players())
-					.executes(c -> action.run(c, mob(c), count(c), EntityArgument.getPlayers(c, PLAYERS)))));
+				.then(new PlayersArgument(c -> action.run(c, mob(c), count(c), PlayersArgument.of(c)))));
 	}
 
 	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> playersOnly(Subcommand name, Consumer<ServerPlayer> buff,
 		String done) {
 		return Commands.literal(name.word())
 			.executes(c -> buff(c, self(c), buff, done))
-			.then(Commands.argument(PLAYERS, EntityArgument.players()).executes(c -> buff(c, EntityArgument.getPlayers(c, PLAYERS), buff, done)));
+			.then(new PlayersArgument(c -> buff(c, PlayersArgument.of(c), buff, done)));
 	}
 
 	private static int spawn(CommandContext<CommandSourceStack> c, EntityType<?> type, int count, Collection<ServerPlayer> players)

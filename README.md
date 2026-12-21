@@ -10,7 +10,8 @@ makes is vanilla, so players join with their usual game and nothing to install.
 
 ## Commands
 
-For operators. Players default to whoever runs the command.
+For operators, and in a single-player world for its owner even with cheats off. Guests in a world opened to LAN, and everyone on
+a dedicated server, need to be operators (permission level 2). Players default to whoever runs the command.
 
 ```
 /qc spawn <mob> [count] [players]                 a crowd around each player, each mob in a place of its own
@@ -21,7 +22,8 @@ For operators. Players default to whoever runs the command.
 /qc heal [players]                                full health and food
 /qc tree [pos]                                    the monstrous tree: 24 blocks ahead of you, or at pos
 /qc build palace|cherry_house|mansion [pos]       a blueprint: ahead of you, or centred on pos
-/qc undo                                          takes back the newest tree or build; again for the one before
+/qc village [plains|desert|savanna|snowy|taiga]   a village around you; the kind that suits the biome, unless you say
+/qc undo                                          takes back the newest tree, build or village; again for the one before
 ```
 
 For example, `/qc pets cats 100 Alex babies` gives Alex 100 kittens, and `/qc spawn zombie 20` surrounds you
@@ -49,20 +51,36 @@ can't be undone). A blueprint uses only `fill`, `setblock`, `place feature`, `su
 QuickCreate knows how to undo; the build won't load one that uses anything else.
 `tools/blueprints/` holds the scripts that made them: `pwsh tools/blueprints/export-blueprints.ps1` writes them again.
 
-`/qc undo` takes back the newest tree or build: it puts back every block it replaced, block entities included (a
-chest gets its contents back, a sign its words), and removes the mobs it brought, such as the axolotls; those carry the
-tag `quickcreate_built`. Run it again to take back the one before, up to the last 5 trees and builds on the server,
+`/qc village` builds a whole village, like the ones Minecraft makes: streets, houses, farms, a square with a bell, and villagers
+with beds. Minecraft lays it out and builds its houses; QuickCreate fits it to the land as it is now. Each house's ground is
+levelled, with the land eased around it, trees in the way are felled whole, and streets are dug into steep steps. It takes a
+second or so.
+
+- It's around where the command is run, so `/execute positioned <pos> run qc village` puts one elsewhere, as long as the land
+  there is loaded. The square goes on the best land within 3 chunks, and the village reaches about 80 blocks from it.
+- Without a kind, it's the one that suits the biome there: plains where Minecraft has no villages.
+- **It never replaces anything built.** Houses keep 2 blocks away from it, and streets go around it. "Built" is any block Minecraft
+  doesn't make as land or plants, so an existing village is spared too; but a wall of nothing but plain stone, dirt or logs
+  looks like land.
+- A house that would stand in deep water, or on too steep a slope, is left out. QuickCreate tries several layouts and takes the best;
+  if none has 4 beds, 3 houses and the square, the command fails and says why: too much water, too steep, too much built, or
+  land that hasn't loaded. In rough country a village may be small. The Nether has no room for one: it needs open sky.
+
+`/qc undo` takes back the newest tree, build or village: it puts back every block it replaced, block entities included (a
+chest gets its contents back, a sign its words), and removes the mobs it brought, such as the axolotls or the villagers; those carry the
+tag `quickcreate_built`. Run it again to take back the one before, up to the last 5 trees, builds and villages on the server,
 whoever made them. A build still going is stopped first. Small ones are undone at once; a palace takes a moment, and
 QuickCreate says "Undid the palace at x, y, z." when it's back. With nothing left to undo it says so. QuickCreate keeps
 them in memory only, so a server restart forgets them.
 Blocks changed since, by players or anything else, are put back too, to what was there before the build.
+Mobs that came later, such as the iron golems and babies a village makes for itself, stay.
 
 While a build or an undo runs, QuickCreate force-loads the chunks it's working in, and lets them go when it's done,
 stopped, or the server stops. It notes which chunks are its own in the world's `quickcreate/force-loaded.txt`, so if
 the server dies mid-build it lets them go when it starts again. Chunks you force-loaded yourself with `/forceload` are
 never touched.
 
-Nothing QuickCreate does can crash the server: a fountain, tree, build or undo that fails is stopped, the server's log
+Nothing QuickCreate does can crash the server: a fountain, tree, build, village or undo that fails is stopped, the server's log
 says what and why, and the rest carry on.
 
 Counts are 1 to 500 for each player, and at most 1,000 for one command. Every mob is made on its own, never by copying

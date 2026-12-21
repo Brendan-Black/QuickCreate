@@ -6,13 +6,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * /qc undo: remembers the last {@link #REMEMBERED} trees and builds, server-wide and in memory only, and puts back what
+ * /qc undo: remembers the last {@link #REMEMBERED} trees, builds and villages, server-wide and in memory only, and puts back what
  * one replaced. An undo stops the build if it's still going, force-loads the chunks it changed, waits for their mobs to
  * load (at most {@link #LOAD_WAIT} ticks), removes the mobs it brought, then puts the blocks back, {@link #PER_TICK} a
  * tick. Undos take turns, oldest first, so undoing two overlapping builds leaves what was there before both.
  */
 final class Undo {
-	/** How many trees and builds can be undone. */
+	/** How many trees, builds and villages can be undone. */
 	static final int REMEMBERED = 5;
 	/** Blocks put back per tick. */
 	static final int PER_TICK = 20_000;
@@ -36,12 +36,12 @@ final class Undo {
 
 	private Undo() {}
 
-	/** Remembers a tree or build that has just started, as the newest to undo. */
+	/** Remembers a tree, build or village that has just started, as the newest to undo. */
 	static void remember(Change change) {
 		history.add(change);
 	}
 
-	/** Takes the newest tree or build to undo out of the history; empty if there's none. */
+	/** Takes the newest tree, build or village to undo out of the history; empty if there's none. */
 	static Optional<Change> takeNewest() {
 		return history.takeNewest();
 	}
@@ -55,6 +55,7 @@ final class Undo {
 	static boolean start(Change change, CommandSourceStack requester) {
 		Builder.stop(change);
 		PlanRunner.stop(change);
+		Villages.stop(change);
 		Job job = new Job(change, requester);
 		ForceLoads.hold(job, change.level, change.chunks());
 		jobs.add(job);
@@ -98,7 +99,7 @@ final class Undo {
 		return jobs.any(j -> j.change == change);
 	}
 
-	/** Forgets every tree and build and stops every undo, when the server stops. */
+	/** Forgets every tree, build and village, and stops every undo, when the server stops. */
 	static void clear() {
 		jobs.clear();
 		history.clear();

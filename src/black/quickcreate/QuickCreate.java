@@ -12,7 +12,7 @@ import net.minecraft.server.MinecraftServer;
  * vanilla.
  *
  * <p>Nothing it does on a tick, or as the server starts or stops, can crash the server: Graft lets an exception from a
- * listener do that, so each part runs under a {@link Guard}, and each fountain, tree, build and undo is a job that's
+ * listener do that, so each part runs under a {@link Guard}, and each fountain, tree, build, village and undo is a job that's
  * stopped on its own if it fails ({@link Jobs}).
  */
 public final class QuickCreate implements Mod {
@@ -21,6 +21,7 @@ public final class QuickCreate implements Mod {
 	private final Guard fountains = new Guard("running the fountains", Log::failed);
 	private final Guard trees = new Guard("growing the trees", Log::failed);
 	private final Guard builds = new Guard("running the builds", Log::failed);
+	private final Guard villages = new Guard("building the villages", Log::failed);
 	private final Guard undos = new Guard("running the undos", Log::failed);
 	private final Guard stop = new Guard("stopping QuickCreate's jobs", Log::failed);
 	private final Guard release = new Guard("letting go of the chunks QuickCreate force-loaded", Log::failed);
@@ -35,12 +36,14 @@ public final class QuickCreate implements Mod {
 				Spawner.clear();
 				Builder.clear();
 				PlanRunner.clear();
+				Villages.clear();
 				Undo.clear();
 			});
 			// Before the worlds are saved for the last time, so no chunk is saved forced.
 			release.run(() -> ForceLoads.releaseAll(e.server()));
 		});
 		QuickCreateTests.declare(setup);
+		VillageTests.declare(setup);
 	}
 
 	private void tick(MinecraftServer server) {
@@ -51,6 +54,7 @@ public final class QuickCreate implements Mod {
 		fountains.run(() -> Spawner.tick(server));
 		trees.run(() -> Builder.tick(server));
 		builds.run(() -> PlanRunner.tick(server));
+		villages.run(() -> Villages.tick(server));
 		undos.run(() -> Undo.tick(server));
 	}
 }

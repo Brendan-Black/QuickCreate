@@ -2,13 +2,22 @@ package black.quickcreate;
 
 import black.graft.ContentName;
 import black.graft.Setup;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.tree.ArgumentCommandNode;
+import com.mojang.brigadier.tree.CommandNode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -48,7 +57,37 @@ final class QuickCreateTests {
 			for (QcCommands.Subcommand sub : QcCommands.Subcommand.values()) {
 				helper.assertTrue(qc != null && qc.getChild(sub.word()) != null, "/qc " + sub.word() + " is a command");
 			}
+			// Players' games are sent the commands, and refuse to join if there's an argument type in them they don't know.
+			CommandNode<CommandSourceStack> players = new PlayersArgument(_ -> 1).createBuilder().build();
+			helper.assertTrue(players instanceof ArgumentCommandNode<?, ?> a && ArgumentTypeInfos.isClassRecognized(a.getType().getClass()),
+				"the players argument is one that players' games know");
 			helper.assertFalse(CommandInstall.ensure(server), "a second install adds nothing");
+			helper.succeed();
+		});
+
+		// A single-player world's owner has /qc without being an operator, @s and all. Anyone else who isn't one doesn't, and on
+		// a dedicated server not even they would.
+		setup.gameTest(new ContentName("owner_needs_no_operator"), helper -> {
+			MinecraftServer server = helper.getLevel().getServer();
+			ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+			player.setHealth(1f);
+			CommandSourceStack source = player.createCommandSourceStack().withSuppressedOutput();
+			String heal = "qc heal", healSelf = "qc heal @s";
+			helper.assertFalse(Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS).test(source), "the player is no operator");
+
+			CommandDispatcher<CommandSourceStack> owned = commands(server, new Access(_ -> false, (_, p) -> p == player));
+			helper.assertTrue(owned.getRoot().getChild(CommandInstall.ROOT).canUse(source), "the owner is shown /qc");
+			helper.assertTrue(runs(owned, heal, source), "and it runs for them");
+			helper.assertValueEqual(player.getMaxHealth(), player.getHealth(), "health after /qc heal");
+			helper.assertTrue(runs(owned, healSelf, source), "and takes @s");
+
+			for (Access refused : List.of(new Access(_ -> false, (_, _) -> false), new Access(_ -> true, (_, p) -> p == player), Access.vanilla())) {
+				CommandDispatcher<CommandSourceStack> commands = commands(server, refused);
+				helper.assertFalse(commands.getRoot().getChild(CommandInstall.ROOT).canUse(source),
+					"a guest, or a player on a dedicated server, isn't shown it");
+				helper.assertFalse(runs(commands, heal, source), "and it doesn't run");
+				helper.assertTrue(runs(commands, healSelf, source.withPermission(LevelBasedPermissionSet.GAMEMASTER)), "until they're an operator");
+			}
 			helper.succeed();
 		});
 
@@ -229,6 +268,22 @@ final class QuickCreateTests {
 			helper.assertValueEqual(player.getMaxHealth(), player.getHealth(), "health after a heal");
 			helper.succeed();
 		});
+	}
+
+	/** /qc on its own, for whoever {@code access} allows. */
+	private static CommandDispatcher<CommandSourceStack> commands(MinecraftServer server, Access access) {
+		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+		QcCommands.register(dispatcher, Commands.createValidationContext(server.registryAccess()), access);
+		return dispatcher;
+	}
+
+	/** Whether {@code command} runs for {@code source}, rather than being refused. */
+	private static boolean runs(CommandDispatcher<CommandSourceStack> dispatcher, String command, CommandSourceStack source) {
+		try {
+			return dispatcher.execute(command, source) > 0;
+		} catch (CommandSyntaxException e) {
+			return false;
+		}
 	}
 
 	/** A command source that keeps quiet, for whoever asked for a test's build. */

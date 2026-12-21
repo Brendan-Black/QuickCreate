@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+`/qc village [plains|desert|savanna|snowy|taiga]`: a whole village around where it's run, as Minecraft lays them out, fitted to the
+land as it is: levelled under its houses, eased around them, trees felled. Nothing built is replaced. When there's no room for
+one it fails, saying why. `/qc undo` takes it back, villagers and all.
+
+`/qc` works for the owner of a single-player world with cheats off, `@a` and the like included. LAN guests, and everyone on a
+dedicated server, still need to be operators.
+
 ## 0.3.0
 
 `/qc undo`: takes back the newest tree or build, block entities and the mobs it brought included, and again for the

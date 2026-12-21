@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "quickcreate:village_refused",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 1200
+}

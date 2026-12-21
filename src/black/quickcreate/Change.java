@@ -28,10 +28,13 @@ final class Change {
 	static final String TAG = "quickcreate_built";
 	/** Blocks are put back as /fill puts them: players see it, neighbours aren't woken, and a container doesn't spill. */
 	static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS;
+	/** As {@link #FLAGS}, but no neighbour changes shape, falls, flows or drops either: for a build that placed its blocks so. */
+	static final int STILL = FLAGS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
 
 	private final String name;
 	final ServerLevel level;
 	private final BlockPos at;
+	private final int flags;
 	private final Snapshot<BlockState> blocks = new Snapshot<>();
 	/** The saved data of the block entities in {@link #blocks}, by index there. */
 	private final Map<Integer, CompoundTag> blockEntities = new HashMap<>();
@@ -45,9 +48,15 @@ final class Change {
 	 * @param at   where the player was told it is
 	 */
 	Change(String name, ServerLevel level, BlockPos at) {
+		this(name, level, at, FLAGS);
+	}
+
+	/** @param flags what the build places its blocks with, {@link #FLAGS} or {@link #STILL}; they're put back with the same */
+	Change(String name, ServerLevel level, BlockPos at, int flags) {
 		this.name = name;
 		this.level = level;
 		this.at = at;
+		this.flags = flags;
 	}
 
 	/** "the palace at 10, 64, -3" */
@@ -179,7 +188,7 @@ final class Change {
 	private void putBack(int i) {
 		BlockPos pos = BlockPos.of(blocks.place(i));
 		BlockState state = blocks.thing(i);
-		level.setBlock(pos, state, FLAGS);
+		level.setBlock(pos, state, flags);
 		CompoundTag tag = blockEntities.get(i);
 		if (tag != null) {
 			BlockEntity be = level.getBlockEntity(pos);

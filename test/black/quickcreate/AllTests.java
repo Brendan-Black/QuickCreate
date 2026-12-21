@@ -12,6 +12,8 @@ public final class AllTests {
 		Check.group("jobs (one that throws is stopped, the rest carry on)", JobsTest::run);
 		Check.group("chunk ledger (QuickCreate's force-loaded chunks, and its file)", ChunkLedgerTest::run);
 		Check.group("undo (what each place held, the last few builds)", UndoTest::run);
+		Check.group("grading (the land under a village, its kinds)", GradingTest::run);
+		Check.group("access (operators, and a single-player world's owner)", AccessTest::run);
 		System.exit(Check.summary());
 	}
 }

@@ -23,7 +23,7 @@ final class CommandInstall {
 			return false;
 		}
 		CommandBuildContext context = CommandBuildContext.simple(server.registryAccess(), server.getWorldData().enabledFeatures());
-		QcCommands.register(dispatcher, context);
+		QcCommands.register(dispatcher, context, Access.vanilla());
 		// While the server is starting there's no player list yet, and nobody to tell; after a /reload, players need the
 		// new command list for /qc to complete in their chat.
 		PlayerList players = server.getPlayerList();
